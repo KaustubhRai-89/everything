@@ -264,7 +264,10 @@ export function vCardToContacts(text) {
       case 'N': {
         const comps = splitUnescaped(value, ';').map(uv)
         cur.lastName = comps[0] || ''
-        cur.firstName = comps[1] || ''
+        // vCard's third N component is the additional (middle) names. The
+        // contact model has no middle-name field, so they join the first
+        // name rather than being dropped (issue #287).
+        cur.firstName = [comps[1], comps[2]].filter(Boolean).join(' ')
         break
       }
       case 'FN':

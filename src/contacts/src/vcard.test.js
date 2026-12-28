@@ -228,4 +228,13 @@ describe('vCardToContacts', () => {
     const [back] = vCardToContacts(vcf)
     expect(back.photo).toBe(photo)
   })
+
+  it('keeps additional (middle) names from the N property', () => {
+    // The third N component used to be dropped silently (issue #287).
+    const [c] = vCardToContacts(
+      'BEGIN:VCARD\r\nVERSION:3.0\r\nN:García Márquez;Gabriel;José;;\r\nEND:VCARD'
+    )
+    expect(c.firstName).toBe('Gabriel José')
+    expect(c.lastName).toBe('García Márquez')
+  })
 })

@@ -66,22 +66,41 @@ function isoIfReal(year, month, day) {
  * A date cell to ISO: "2026-08-03[ ...]", "8/3/2026", "03.08.2026".
  * Slash dates read month-first (the US convention that produces them);
  * dotted dates read day-first (the convention everywhere dots are used).
- * An impossible value flips the two. Returns null when unreadable, which
- * includes a well-formed date that does not exist on the calendar.
+ * An impossible value flips the two. When ``dayFirst`` is set, slash
+ * dates read day-first: a file where some date can only be day-first
+ * (e.g. 31/07/2026 next to 03/08/2026) is read consistently instead of
+ * splitting days 1-12 across the wrong months (issue #285). Returns
+ * null when unreadable, which includes a well-formed date that does
+ * not exist on the calendar.
  */
-export function parseImportDate(value) {
+export function parseImportDate(value, dayFirst = false) {
   const s = String(value ?? '').trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return isoIfReal(+m[1], +m[2], +m[3]);
   m = s.match(/^(\d{1,2})([/.])(\d{1,2})\2(\d{4})/);
   if (m) {
     const dotted = m[2] === '.';
-    let month = dotted ? +m[3] : +m[1];
-    let day = dotted ? +m[1] : +m[3];
+    let day = dotted || dayFirst ? +m[1] : +m[3];
+    let month = dotted || dayFirst ? +m[3] : +m[1];
     if (month > 12 && day <= 12) [month, day] = [day, month];
     return isoIfReal(+m[4], month, day);
   }
   return null;
+}
+
+/**
+ * True when some slash date in the file can only be day-first (a first
+ * component above 12), so the whole file must read slash dates
+ * day-first. Dotted dates and ISO dates are unaffected. A file where
+ * every slash date is ambiguous stays month-first.
+ */
+function fileReadsDayFirst(rows, dateCol) {
+  if (dateCol < 0) return false;
+  return rows.some((row) => {
+    const cell = String(row[dateCol] ?? '').trim();
+    const m = cell.match(/^(\d{1,2})\/(\d{1,2})\/\d{4}/);
+    return !!m && +m[1] > 12 && +m[2] <= 12;
+  });
 }
 
 /**
@@ -112,9 +131,10 @@ const TRUTHY = new Set(['yes', 'true', '1', 'billable']);
 export function rowsToItems(rows, mapping) {
   const items = [];
   const invalid = [];
+  const dayFirst = fileReadsDayFirst(rows, mapping.date);
   rows.forEach((row, i) => {
     const cell = (key) => (mapping[key] >= 0 ? String(row[mapping[key]] ?? '').trim() : '');
-    const date = parseImportDate(cell('date'));
+    const date = parseImportDate(cell('date'), dayFirst);
     const seconds = parseImportDuration(cell('duration'));
     const project = cell('project');
     if (!date || !seconds || !project) {

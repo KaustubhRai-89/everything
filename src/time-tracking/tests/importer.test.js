@@ -82,6 +82,33 @@ describe('cell parsing', () => {
     expect(parseImportDate('nonsense')).toBeNull();
   });
 
+  it('reads the whole file day-first when one slash date can only be day-first', () => {
+    // 31/07/2026 proves the file is day-first, so 03/08/2026 must be
+    // 2026-08-03, not the month-first 2026-03-08 (issue #285).
+    const mapping = { date: 0, duration: 1, project: 2, client: -1, task: -1, notes: -1, billable: -1, start: -1, end: -1 };
+    const { items, invalid } = rowsToItems(
+      [
+        ['31/07/2026', '1.5', 'Site'],
+        ['03/08/2026', '2', 'Site'],
+      ],
+      mapping
+    );
+    expect(invalid).toEqual([]);
+    expect(items.map((it) => it.date)).toEqual(['2026-07-31', '2026-08-03']);
+  });
+
+  it('keeps ambiguous slash dates month-first when none is day-first-only', () => {
+    const mapping = { date: 0, duration: 1, project: 2, client: -1, task: -1, notes: -1, billable: -1, start: -1, end: -1 };
+    const { items } = rowsToItems(
+      [
+        ['03/08/2026', '1', 'Site'],
+        ['04/05/2026', '1', 'Site'],
+      ],
+      mapping
+    );
+    expect(items.map((it) => it.date)).toEqual(['2026-03-08', '2026-04-05']);
+  });
+
   it('rejects dates that do not exist on the calendar', () => {
     // A well-formed but impossible date used to survive as-is, filing an
     // entry under a month that no range could ever show it in.
